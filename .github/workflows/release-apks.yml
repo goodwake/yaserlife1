@@ -1,0 +1,39 @@
+name: Release APKs
+
+on:
+    push:
+        branches: [chatterui-texting]
+        paths: [.github/release-request.txt]
+    workflow_dispatch:
+
+permissions:
+    contents: write
+
+jobs:
+    release:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v4
+              with:
+                  ref: apk-builds
+
+            - name: Create a release for each APK that has none
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  set -euo pipefail
+                  for apk in ChatterUI-texting-*.apk; do
+                      version="${apk#ChatterUI-texting-}"
+                      version="${version%.apk}"
+                      tag="texting-$version"
+                      if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                          echo "$tag already released"
+                          continue
+                      fi
+                      gh release create "$tag" "$apk" \
+                          --repo "$GITHUB_REPOSITORY" \
+                          --target apk-builds \
+                          --title "ChatterUI texting $version" \
+                          --notes "Modded ChatterUI (texting mode). Download the .apk below on your phone and open it to install."
+                  done
