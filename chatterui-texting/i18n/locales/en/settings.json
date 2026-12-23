@@ -137,6 +137,8 @@
     "settings.backup.keyWarning": "Backups are not encrypted. Anyone with the file can read its contents. Keys saved in connection API-key fields are excluded unless enabled; remove any secrets you manually embedded in templates or custom fields.",
     "settings.backup.export": "Create Backup",
     "settings.backup.restore": "Restore Backup",
+    "settings.backup.importLegacy": "Import old database",
+    "settings.backup.importLegacyWarning": "This brings in the characters and chats from a database exported by an older ChatterUI, replacing the characters and chats in this app, then restarts it. Your settings here stay. Character pictures and chat attachments from the old app can't come along.",
     "settings.backup.replaceWarning": "This replaces your chats, characters, settings and media, then restarts the app. Model files remain on this device. Save a backup of your current data first.",
     "settings.backup.failed": "Backup or restore failed",
     "settings.backup.saved": "Backup complete",

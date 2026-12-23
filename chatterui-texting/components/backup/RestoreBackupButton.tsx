@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import ThemedButton, { type ThemedButtonProps } from '@components/buttons/ThemedButton'
 import Alert from '@components/views/Alert'
-import { restoreBackup } from '@lib/backup/actions'
+import { importLegacyDatabase, restoreBackup } from '@lib/backup/actions'
 
 import BackupProgressModal, { type BackupActivity } from './BackupProgressModal'
 
@@ -23,10 +23,11 @@ const RestoreBackupButton = ({ disabled, ...props }: RestoreBackupButtonProps) =
             description: error instanceof Error ? error.message : String(error),
             buttons: [{ label: t('common.actions.close') }],
         })
-    const restore = async (uri: string) => {
+    const restore = async (uri: string, legacy: boolean) => {
         setActivity({ stage: 'preparing' })
         try {
-            await restoreBackup(uri, (stage, progress) => setActivity({ stage, progress }))
+            const run = legacy ? importLegacyDatabase : restoreBackup
+            await run(uri, (stage, progress) => setActivity({ stage, progress }))
         } catch (error) {
             showError(error)
         } finally {
@@ -36,20 +37,25 @@ const RestoreBackupButton = ({ disabled, ...props }: RestoreBackupButtonProps) =
     const pick = async () => {
         setPicking(true)
         try {
-            const result = await getDocumentAsync({
-                type: ['application/zip', 'application/x-zip-compressed'],
-                copyToCacheDirectory: true,
-            })
+            // Any file type, so an old "Export Database" .db file can be picked too.
+            const result = await getDocumentAsync({ type: '*/*', copyToCacheDirectory: true })
             if (result.canceled) return
+            const asset = result.assets[0]
+            const isZip = /\.zip$/i.test(asset.name ?? '') || (asset.mimeType ?? '').includes('zip')
+            const legacy = !isZip
             Alert.alert({
-                title: t('settings.backup.restore'),
-                description: t('settings.backup.replaceWarning'),
+                title: legacy ? t('settings.backup.importLegacy') : t('settings.backup.restore'),
+                description: legacy
+                    ? t('settings.backup.importLegacyWarning')
+                    : t('settings.backup.replaceWarning'),
                 buttons: [
                     { label: t('common.actions.cancel') },
                     {
-                        label: t('settings.backup.restore'),
+                        label: legacy
+                            ? t('settings.backup.importLegacy')
+                            : t('settings.backup.restore'),
                         type: 'warning',
-                        onPress: () => restore(result.assets[0].uri),
+                        onPress: () => restore(asset.uri, legacy),
                     },
                 ],
             })

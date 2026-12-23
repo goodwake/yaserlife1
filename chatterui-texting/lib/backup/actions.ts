@@ -255,3 +255,100 @@ export const restoreBackup = async (uri: string, report: BackupProgress) => {
         busy = false
     }
 }
+
+/**
+ * Imports a raw database file exported by an older ChatterUI ("Export Database"), so its
+ * characters and chats come over. The database is upgraded with this build's migrations and
+ * then swapped in on restart, the same way a backup restore is. Media and settings of this app
+ * are kept; pictures and files that lived only in the old app cannot come along.
+ */
+export const importLegacyDatabase = async (uri: string, report: BackupProgress) => {
+    if (busy) throw new Error('A backup or restore is already running')
+    assertIdle()
+    busy = true
+    const root = restoreDirectory()
+    let scheduled = new File(root, 'ready').exists
+    try {
+        if (scheduled) throw new Error('Restart the app to finish the pending restore')
+        if (root.exists) root.delete()
+        root.create()
+        const payload = new Directory(root, 'payload')
+        payload.create()
+        report('preparing')
+        await new File(uri).copy(new File(payload, 'database.sqlite'))
+        // Keep this app's own settings and media as they are.
+        await new File(payload, 'preferences.json').write(JSON.stringify(readPreferences(mmkv)))
+        for (const { uri: mediaUri, name } of mediaDirectories) {
+            const source = new Directory(mediaUri)
+            const destination = new Directory(payload, name)
+            destination.create({ idempotent: true })
+            if (!source.exists) continue
+            for (const item of source.list())
+                await item.copy(
+                    item instanceof Directory
+                        ? new Directory(destination, item.name)
+                        : new File(destination, item.name)
+                )
+        }
+        report('validating')
+        let restored
+        try {
+            restored = await openDatabaseAsync(
+                'database.sqlite',
+                { useNewConnection: true },
+                payload.uri
+            )
+        } catch {
+            throw new Error('That file is not a ChatterUI database')
+        }
+        try {
+            const check = await restored
+                .getFirstAsync<{ integrity_check: string }>('PRAGMA integrity_check')
+                .catch(() => undefined)
+            if (check?.integrity_check !== 'ok')
+                throw new Error('That file is not a ChatterUI database, or it is damaged')
+            const hasMigrations = await restored.getFirstAsync<{ name: string }>(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'"
+            )
+            if (!hasMigrations) throw new Error('That file is not a ChatterUI database')
+            const timestamp = await schemaTimestamp(restored)
+            if (timestamp > migrations.journal.entries[migrations.journal.entries.length - 1].when)
+                throw new Error('This database is from a newer version of ChatterUI.')
+            await restored.execAsync('PRAGMA foreign_keys = ON;')
+            await migrate(drizzle(restored), migrations)
+            const foreignKeys = await restored.getAllAsync('PRAGMA foreign_key_check')
+            if (foreignKeys.length) throw new Error('The old database contains broken references')
+            await restored.withTransactionAsync(async () => {
+                // Chat attachments lived in the old app's private storage and can't be reached.
+                const attachments = await restored!.getAllAsync<{ id: number; uri: string }>(
+                    'SELECT id, uri FROM chat_attachment'
+                )
+                for (const attachment of attachments)
+                    if (!new File(attachment.uri).exists)
+                        await restored!.runAsync(
+                            'DELETE FROM chat_attachment WHERE id = ?',
+                            attachment.id
+                        )
+                await excludeModelData(restored!)
+            })
+            await restored.execAsync(
+                'PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE;'
+            )
+        } finally {
+            await restored.closeAsync()
+        }
+        assertIdle()
+        stopAudio()
+        await stopTTS()
+        new File(root, 'ready').create()
+        scheduled = true
+        report('restarting')
+        await sqliteDB.closeAsync()
+        await reloadAppAsync()
+    } catch (error) {
+        if (!scheduled && root.exists) root.delete()
+        throw error
+    } finally {
+        busy = false
+    }
+}
