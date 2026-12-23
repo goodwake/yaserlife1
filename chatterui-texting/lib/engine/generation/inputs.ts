@@ -83,8 +83,11 @@ export const captureGenerationInputs = (
     ) as InstructType
     instruct.system_prompt = withTextingPrompt(
         instruct.system_prompt ?? '',
-        macros.char ?? character.name
+        macros.char ?? character.name,
+        { messages: captured.messages, userName: user.name }
     )
+    // Time awareness: every message in the context starts with when it was sent.
+    if (mmkv.getBoolean(AppSettings.TimeAwareness)) instruct.timestamp = true
     const useModelTemplate = !!mmkv.getBoolean(AppSettings.UseModelTemplate)
     const rawCompletion =
         mode === 'local'

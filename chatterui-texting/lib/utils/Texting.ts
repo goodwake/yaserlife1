@@ -5,6 +5,12 @@ import { create } from 'zustand'
 
 export const TEXTING_SKIP_TOKEN = '[skip]'
 
+// With time awareness, the model sees "[Tue Dec 23 2026 7:34:12 AM]" before each message and
+// sometimes copies it into its reply. Those copies are removed.
+const ECHOED_TIMESTAMP =
+    /^[ \t]*\[(Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*[ ,][^\]\n]{0,40}\][ \t]*\n?/gim
+export const stripTimestamps = (text: string) => text.replace(ECHOED_TIMESTAMP, '')
+
 const OPEN_TAG = /<(think|thinking|seed:think)\b[^>]*>/i
 const CLOSE_TAG = /<\/(think|thinking|seed:think)>/i
 
@@ -43,7 +49,7 @@ export const stripThinking = (
         text = text.slice(0, start.index) + rest.slice(end.index + end[0].length)
     }
     return {
-        text: (kept + text).trim(),
+        text: stripTimestamps(kept + text).trim(),
         thinking: thinking
             .map((part) => part.trim())
             .filter(Boolean)

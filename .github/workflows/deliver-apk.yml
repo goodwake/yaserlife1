@@ -1,0 +1,33 @@
+name: Deliver earlier APK
+
+on:
+    push:
+        branches: [chatterui-texting]
+        paths: [.github/deliver-run.txt]
+
+permissions:
+    contents: write
+    actions: read
+
+jobs:
+    deliver:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Read run id
+              id: run
+              run: echo "id=$(tr -dc 0-9 < .github/deliver-run.txt)" >> "$GITHUB_OUTPUT"
+
+            - uses: actions/download-artifact@v4
+              with:
+                  name: chatterui-texting
+                  path: delivered
+                  run-id: ${{ steps.run.outputs.id }}
+                  github-token: ${{ secrets.GITHUB_TOKEN }}
+
+            - name: Publish
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: .github/scripts/publish-apk.sh "$(ls delivered/*.apk | head -1)" ChatterUI-texting-v1.apk

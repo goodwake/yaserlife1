@@ -17,6 +17,7 @@ const ChatWindowSettings = () => {
     const [sendWhileReplying, setSendWhileReplying] = useMMKVBoolean(AppSettings.SendWhileReplying)
     const [idleFollowUp, setIdleFollowUp] = useMMKVBoolean(AppSettings.IdleFollowUp)
     const [showThinking, setShowThinking] = useMMKVBoolean(AppSettings.ShowThinking)
+    const [timeAwareness, setTimeAwareness] = useMMKVBoolean(AppSettings.TimeAwareness)
 
     const [showTokensPerSecond, setShowTokensPerSecond] = useMMKVBoolean(
         AppSettings.ShowTokenPerSecond
@@ -87,6 +88,13 @@ const ChatWindowSettings = () => {
                 value={showThinking}
                 onChangeValue={setShowThinking}
                 description={t('settings.chatwindow.showThinkingDescription')}
+            />
+
+            <ThemedSwitchRow
+                label={t('settings.chatwindow.timeAwareness')}
+                value={timeAwareness}
+                onChangeValue={setTimeAwareness}
+                description={t('settings.chatwindow.timeAwarenessDescription')}
             />
         </View>
     )

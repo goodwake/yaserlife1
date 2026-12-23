@@ -38,10 +38,12 @@ async function saveGeneration(id: number, reason: CompletionReason) {
     const preserveOriginal = !generation.receivedOutput && !!runtime.originalSwipe
     // Texting mode: thinking that leaked into the answer is saved as reasoning instead, so it
     // never shows as a text and isn't sent back to the model as part of the reply.
-    const leak = mmkv.getBoolean(AppSettings.TextingMode)
-        ? stripThinking(generation.text, runtime.swipeChanges?.resetLength ?? 0)
-        : { text: generation.text, thinking: '' }
-    const savedText = leak.thinking ? leak.text : generation.text
+    const leak =
+        mmkv.getBoolean(AppSettings.TextingMode) || mmkv.getBoolean(AppSettings.TimeAwareness)
+            ? stripThinking(generation.text, runtime.swipeChanges?.resetLength ?? 0)
+            : { text: generation.text, thinking: '' }
+    const savedText =
+        leak.thinking || leak.text !== generation.text.trim() ? leak.text : generation.text
     const savedReasoning = [generation.reasoning, leak.thinking].filter(Boolean).join('\n\n')
     const saved = preserveOriginal
         ? runtime.originalSwipe

@@ -3,10 +3,11 @@ name: Build texting APK
 on:
     push:
         branches: [chatterui-texting]
+        paths: [chatterui-texting/**, .github/workflows/texting-apk.yml]
     workflow_dispatch:
 
 permissions:
-    contents: read
+    contents: write
 
 jobs:
     apk:
@@ -50,3 +51,9 @@ jobs:
                   name: chatterui-texting
                   path: chatterui-texting/android/app/build/outputs/apk/release/*.apk
                   retention-days: 7
+
+            - name: Publish APK to apk-builds branch
+              working-directory: .
+              env:
+                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: .github/scripts/publish-apk.sh "$(ls chatterui-texting/android/app/build/outputs/apk/release/*.apk | head -1)" "ChatterUI-texting-$(cat chatterui-texting/TEXTING_VERSION).apk"

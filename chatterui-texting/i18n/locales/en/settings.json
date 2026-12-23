@@ -35,6 +35,8 @@
     "settings.chatwindow.sendWhileReplying": "Send while replying",
     "settings.chatwindow.sendWhileReplyingDescription": "Typing a message while the character is still typing cuts it off and sends yours. Texts you haven't seen yet are dropped.",
     "settings.chatwindow.idleFollowUp": "Follow-up texts",
+    "settings.chatwindow.timeAwareness": "Time awareness",
+    "settings.chatwindow.timeAwarenessDescription": "Tell the character the current date and time, when each message was sent, and how long the chat has been quiet.",
     "settings.chatwindow.showThinking": "Show thinking",
     "settings.chatwindow.showThinkingDescription": "In texting mode, show the model's thinking as a collapsed block above its texts. Tap it to open.",
     "settings.chatwindow.idleFollowUpDescription": "If you don't answer for a few minutes while the chat is open, the character may text again (up to 2 times).",

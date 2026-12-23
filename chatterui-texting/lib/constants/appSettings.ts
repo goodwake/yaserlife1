@@ -35,6 +35,7 @@ export enum AppSettings {
     SendWhileReplying = 'settings-send-while-replying',
     IdleFollowUp = 'settings-idle-follow-up',
     ShowThinking = 'settings-show-thinking',
+    TimeAwareness = 'settings-time-awareness',
 }
 
 /**
@@ -77,4 +78,5 @@ export const AppSettingsDefault: Record<AppSettings, boolean> = {
     [AppSettings.SendWhileReplying]: true,
     [AppSettings.IdleFollowUp]: false,
     [AppSettings.ShowThinking]: false,
+    [AppSettings.TimeAwareness]: true,
 }
