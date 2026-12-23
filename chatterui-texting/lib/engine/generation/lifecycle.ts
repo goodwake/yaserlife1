@@ -1,0 +1,85 @@
+import { AppSettings } from '@lib/constants/appSettings'
+import { publishDatabaseChanges } from '@lib/queries/databaseQuery'
+import { updateSwipe } from '@lib/state/chat/actions'
+import { db } from '@lib/state/chat/db'
+import { notifyGenerationComplete } from '@lib/state/chat/notifications'
+import { Logger } from '@lib/state/Logger'
+import { mmkv } from '@lib/storage/MMKV'
+import { stripThinking } from '@lib/utils/Texting'
+
+import { getGenerationRuntime, releaseGenerationRuntime } from './runtime'
+import {
+    flushGenerationContent,
+    removeGenerationOutput,
+    updateGeneration,
+    useGenerationState,
+} from './state'
+import type { CompletionReason } from '../API/APIBuilder'
+
+export const finishGeneration = (id: number, reason: CompletionReason): Promise<void> => {
+    const generation = useGenerationState.getState().generations[id]
+    if (!generation || generation.persisted) return Promise.resolve()
+    const runtime = getGenerationRuntime(id)
+    if (runtime.finishing) return runtime.finishing
+    runtime.finishing = saveGeneration(id, reason).catch((error) => {
+        runtime.finishing = undefined
+        updateGeneration(id, { status: 'failed', error: String(error) })
+        throw error
+    })
+    return runtime.finishing
+}
+
+async function saveGeneration(id: number, reason: CompletionReason) {
+    flushGenerationContent(id)
+    const generation = useGenerationState.getState().generations[id]
+    if (!generation) return
+    updateGeneration(id, { status: 'saving', error: undefined })
+    const runtime = getGenerationRuntime(id)
+    const preserveOriginal = !generation.receivedOutput && !!runtime.originalSwipe
+    // Texting mode: thinking that leaked into the answer is saved as reasoning instead, so it
+    // never shows as a text and isn't sent back to the model as part of the reply.
+    const leak = mmkv.getBoolean(AppSettings.TextingMode)
+        ? stripThinking(generation.text, runtime.swipeChanges?.resetLength ?? 0)
+        : { text: generation.text, thinking: '' }
+    const savedText = leak.thinking ? leak.text : generation.text
+    const savedReasoning = [generation.reasoning, leak.thinking].filter(Boolean).join('\n\n')
+    const saved = preserveOriginal
+        ? runtime.originalSwipe
+        : await updateSwipe(generation.swipeId, savedText, {
+              ...runtime.swipeChanges,
+              reasoning: savedReasoning,
+              mutationToken: runtime.mutationToken,
+              tokenizer: runtime.inputs?.tokenizer,
+              timings: generation.timings,
+              updateFinished: true,
+          })
+    // Advance every affected query snapshot before removing the transient output. No mounted
+    // component, render timing, or text comparison participates in this handoff.
+    publishDatabaseChanges([
+        { table: 'chat_swipes', rowId: generation.swipeId },
+        { table: 'swipe_reasoning', rowId: generation.swipeId },
+        { table: 'chats', rowId: generation.chatId },
+    ])
+    updateGeneration(id, { status: saved ? reason : 'cancelled', persisted: true })
+    removeGenerationOutput(id)
+    releaseGenerationRuntime(id)
+    const context = db.query.swipeContext(generation.swipeId)
+    if (
+        saved &&
+        !preserveOriginal &&
+        reason === 'completed' &&
+        context &&
+        mmkv.getBoolean(AppSettings.NotifyOnComplete)
+    ) {
+        try {
+            await notifyGenerationComplete({
+                chatId: context.chat_id,
+                characterId: context.character_id,
+                characterName: context.character_name,
+                text: generation.text,
+            })
+        } catch (error) {
+            Logger.warn(`Completion notification failed: ${error}`)
+        }
+    }
+}
