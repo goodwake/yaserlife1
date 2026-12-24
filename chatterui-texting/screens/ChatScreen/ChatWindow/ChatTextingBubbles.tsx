@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pressable, View } from 'react-native'
 import { useMMKVBoolean } from 'react-native-mmkv'
@@ -28,6 +28,45 @@ import ChatReasoning from './ChatReasoning'
 import ChatSwipes from './ChatSwipes'
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable)
+
+type TextBubbleProps = {
+    text: string
+    isUser: boolean
+    align: 'flex-start' | 'flex-end'
+    animate: boolean
+    entry?: ChatMessage
+    onPress: () => void
+    onLongPress: () => void
+}
+
+/**
+ * One text. Memoised so that while a reply streams, texts already on screen are not drawn
+ * (and their markdown parsed) again for every new token.
+ */
+const TextBubble = memo(function TextBubble({
+    text,
+    isUser,
+    align,
+    animate,
+    entry,
+    onPress,
+    onLongPress,
+}: TextBubbleProps) {
+    const { spacing } = Theme.useTheme()
+    const bubbleStyle = useChatBubbleStyle(isUser)
+    return (
+        <AnimatedPressable
+            entering={animate ? FadeIn.duration(200) : undefined}
+            onPress={onPress}
+            onLongPress={onLongPress}
+            style={[bubbleStyle, { alignSelf: align, maxWidth: '100%' }]}>
+            <View style={{ paddingHorizontal: spacing.m, paddingVertical: spacing.sm }}>
+                <ThemedMarkdown>{text}</ThemedMarkdown>
+                {entry && entry.attachments.length > 0 && <ChatAttachments entry={entry} />}
+            </View>
+        </AnimatedPressable>
+    )
+})
 
 const continuedFrom = (generationId: number) => {
     try {
@@ -139,13 +178,16 @@ const ChatTextingBubbles: React.FC<ChatTextingBubblesProps> = ({
         [entry.id, paced]
     )
 
-    if (!swipe) return
-
-    const onPress = () => setShowOptions(isGenerating ? undefined : entry.id, entry)
-    const onLongPress = () => {
+    const onPress = useCallback(
+        () => setShowOptions(isGenerating ? undefined : entry.id, entry),
+        [setShowOptions, isGenerating, entry]
+    )
+    const onLongPress = useCallback(() => {
         if (!isGenerating) showEditor(entry.id)
-    }
-    const align = entry.is_user && alternate ? 'flex-end' : 'flex-start'
+    }, [showEditor, isGenerating, entry.id])
+
+    if (!swipe) return
+    const align: 'flex-start' | 'flex-end' = entry.is_user && alternate ? 'flex-end' : 'flex-start'
     const showSwipe = !entry.is_user && isLastMessage
     const visible = texts.slice(0, shown)
 
@@ -158,23 +200,16 @@ const ChatTextingBubbles: React.FC<ChatTextingBubblesProps> = ({
                     </View>
                 ) : null}
                 {visible.map((text, index) => (
-                    <AnimatedPressable
+                    <TextBubble
                         key={`${swipeId}-${index}`}
-                        entering={animate ? FadeIn.duration(200) : undefined}
+                        text={text}
+                        isUser={entry.is_user}
+                        align={align}
+                        animate={animate}
+                        entry={index === visible.length - 1 ? entry : undefined}
                         onPress={onPress}
                         onLongPress={onLongPress}
-                        style={[bubbleStyle, { alignSelf: align, maxWidth: '100%' }]}>
-                        <View
-                            style={{
-                                paddingHorizontal: spacing.m,
-                                paddingVertical: spacing.sm,
-                            }}>
-                            <ThemedMarkdown>{text}</ThemedMarkdown>
-                            {index === visible.length - 1 && entry.attachments.length > 0 && (
-                                <ChatAttachments entry={entry} />
-                            )}
-                        </View>
-                    </AnimatedPressable>
+                    />
                 ))}
                 {visible.length === 0 && !typing && entry.attachments.length > 0 && (
                     <Pressable

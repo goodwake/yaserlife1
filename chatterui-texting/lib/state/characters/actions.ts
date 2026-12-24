@@ -193,8 +193,11 @@ export const importCards = async () => {
         })
         if (result.canceled) return
         useCharacterImportState.setState({ total: result.assets.length })
-        await Promise.all(
-            result.assets.map(async (item) => {
+        // One card at a time, with a pause between them, so the screen keeps responding while
+        // large card pictures are read and decoded.
+        for (const item of result.assets) {
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            await (async () => {
                 let succeeded = false
                 try {
                     let imported: CardImportResult
@@ -216,8 +219,8 @@ export const importCards = async () => {
                         failed: state.failed + (succeeded ? 0 : 1),
                     }))
                 }
-            })
-        )
+            })()
+        }
     } finally {
         useCharacterImportState.setState({ isImporting: false })
     }
